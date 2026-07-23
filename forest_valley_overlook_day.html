@@ -1,0 +1,295 @@
+<h2 class="sr-only">A daytime overlook from the summit of a black rock outcrop above a vast forested valley: layered green ridgelines fading to hazy blue, morning mist in the folds, a silver river below, drifting clouds and a soft sun, and a pine on the rock. Clicking sends birds gliding across the valley. Ambient sound includes birdsong, wind, and an evolving score.</h2>
+<div style="width:100%; border-radius:12px; overflow:hidden; position:relative; background:#cfe0e6;">
+  <canvas id="sea" style="display:block; width:100%; height:470px;"></canvas>
+  <div id="hint" style="position:absolute; top:14px; left:0; right:0; text-align:center; color:#2f4657; font-family:var(--font-sans); font-size:12.5px; letter-spacing:0.04em; pointer-events:none; opacity:0.85; text-shadow:0 1px 4px rgba(255,255,255,0.5);">click the sky to send birds across the valley</div>
+  <button id="sound" style="position:absolute; top:12px; right:12px; display:flex; align-items:center; gap:7px; background:rgba(255,255,255,0.5); border:0.5px solid rgba(60,80,100,0.28); color:#2f4657; border-radius:20px; padding:7px 14px; font-family:var(--font-sans); font-size:12.5px; cursor:pointer; backdrop-filter:blur(4px);">
+    <i class="ti ti-music" aria-hidden="true" style="font-size:15px;"></i><span id="soundlabel">play sound</span>
+  </button>
+</div>
+<div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center; margin-top:14px; font-family:var(--font-sans);">
+  <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:160px;">
+    <label for="swell" style="font-size:13px; color:var(--text-secondary); white-space:nowrap;">mist</label>
+    <input id="swell" type="range" min="0" max="100" value="42" step="1" style="flex:1;">
+  </div>
+  <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:160px;">
+    <label for="moon" style="font-size:13px; color:var(--text-secondary); white-space:nowrap;">sun</label>
+    <input id="moon" type="range" min="0" max="100" value="66" step="1" style="flex:1;">
+  </div>
+  <div style="display:flex; align-items:center; gap:10px; min-width:150px;">
+    <label for="vol" style="font-size:13px; color:var(--text-secondary); white-space:nowrap;">volume</label>
+    <input id="vol" type="range" min="0" max="100" value="58" step="1" style="flex:1;">
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas=document.getElementById('sea');
+  const ctx=canvas.getContext('2d');
+  const swellEl=document.getElementById('swell');
+  const moonEl=document.getElementById('moon');
+  const volEl=document.getElementById('vol');
+  const soundBtn=document.getElementById('sound');
+  const soundLabel=document.getElementById('soundlabel');
+  const hint=document.getElementById('hint');
+
+  let W=0,H=0,DPR=Math.min(window.devicePixelRatio||1,2),SKYH=0;
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const mix=(a,b,t)=>[Math.round(lerp(a[0],b[0],t)),Math.round(lerp(a[1],b[1],t)),Math.round(lerp(a[2],b[2],t))];
+  const rgb=c=>'rgb('+c[0]+','+c[1]+','+c[2]+')';
+  const rgba=(c,a)=>'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';
+  let clouds=[],birds=[],ridges=[],distMt=null,river=null,outcrop=null;
+  const N=6;
+
+  function resize(){
+    const r=canvas.getBoundingClientRect();
+    W=r.width;H=r.height;SKYH=H*0.46;
+    canvas.width=Math.floor(W*DPR);canvas.height=Math.floor(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildSky();buildScene();
+  }
+  function buildSky(){
+    clouds=[];
+    for(let i=0;i<4;i++) clouds.push({x:Math.random(),y:rnd(0.08,0.42),s:rnd(0.7,1.5),sp:rnd(0.00006,0.00016),soft:rnd(0.5,1)});
+  }
+  function buildScene(){
+    const dm=[];
+    for(let x=0;x<=W+8;x+=10) dm.push([x, SKYH-4 - (Math.sin(x*0.004+1)*10 + Math.sin(x*0.009+0.5)*6 + Math.sin(x*0.02)*3)]);
+    distMt={pts:dm,col:[196,212,216]};
+    ridges=[];
+    for(let L=0;L<N;L++){
+      const f=L/(N-1), baseY=lerp(SKYH+4, H*0.83, f), amp=lerp(6,20,f), treeH=lerp(2.2,9,f), step=lerp(11,5,f), phase=rnd(0,6.28), freq=rnd(0.006,0.012);
+      const pts=[];
+      for(let x=0;x<=W+step;x+=step){
+        const ridge=Math.sin(x*freq+phase)*amp+Math.sin(x*freq*2.3+phase*1.5)*amp*0.4;
+        pts.push([x, baseY+ridge - treeH*(0.3+0.7*Math.random())]);
+      }
+      ridges.push({pts,baseY,f,col:mix([186,204,208],[28,58,40],Math.pow(f,0.85)),fph:rnd(0,6.28),fsp:rnd(0.05,0.12)});
+    }
+    const ry=lerp(ridges[N-3].baseY,ridges[N-2].baseY,0.55);
+    const rpts=[];
+    for(let i=0;i<=24;i++){const x=lerp(W*0.28,W*0.74,i/24);rpts.push([x, ry+Math.sin(i*0.7+1)*10+Math.sin(i*0.31)*6]);}
+    river={pts:rpts};
+    const op=[]; let peakX=W*0.2, peakY=1e9;
+    for(let x=-6;x<=W+6;x+=18){
+      const bl=lerp(H*0.70,H*0.87,x/W);
+      const bump=Math.exp(-Math.pow((x-W*0.2)/(W*0.16),2))*40;
+      let y=bl - bump + Math.sin(x*0.02)*6 + rnd(-4,4);
+      if(Math.random()<0.25)y+=rnd(4,12);
+      op.push([x,y]); if(y<peakY){peakY=y;peakX=x;}
+    }
+    outcrop={pts:op,peakX,peakY,speck:Array.from({length:8},()=>[rnd(0.1,0.9),rnd(0.2,0.7)])};
+    birds=[];
+    for(let i=0;i<3;i++) birds.push({xf:Math.random(),yf:rnd(0.16,0.42),vx:rnd(0.0006,0.0013)*(Math.random()<0.5?1:-1),phase:rnd(0,6.28),fsp:rnd(0.18,0.3),size:rnd(6,10),alpha:rnd(0.35,0.55),wrap:true});
+  }
+  function drawCloud(cx,cy,s,a,soft){ctx.save();ctx.filter='blur('+(5*soft+3)+'px)';ctx.fillStyle='rgba(250,252,253,'+a+')';ctx.beginPath();ctx.arc(cx,cy,24*s,0,6.28);ctx.arc(cx+30*s,cy+6*s,19*s,0,6.28);ctx.arc(cx-30*s,cy+6*s,17*s,0,6.28);ctx.arc(cx+10*s,cy-12*s,17*s,0,6.28);ctx.arc(cx-12*s,cy-6*s,15*s,0,6.28);ctx.fill();ctx.restore();}
+  function drawBird(b){
+    const px=b.xf*W, py=b.yf*SKYH, flap=Math.sin(b.phase)*0.6+0.35, s=b.size;
+    ctx.strokeStyle='rgba(58,64,76,'+b.alpha+')';ctx.lineWidth=Math.max(1,s*0.18);ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(px-s,py);ctx.quadraticCurveTo(px-s*0.4,py-s*flap,px,py);ctx.quadraticCurveTo(px+s*0.4,py-s*flap,px+s,py);ctx.stroke();
+  }
+  function padShape(x,y,w,h){ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,6.28);ctx.ellipse(x-w*0.6,y+h*0.3,w*0.5,h*0.7,0,0,6.28);ctx.ellipse(x+w*0.6,y+h*0.2,w*0.55,h*0.7,0,0,6.28);ctx.fill();}
+  function drawPine(px,py,s,lean,sun){
+    s=Math.max(0.55,s);ctx.lineCap='round';
+    const t1x=px+lean*7*s,t1y=py-16*s,t2x=px+lean*12*s,t2y=py-26*s,topx=px+lean*7*s,topy=py-34*s;
+    ctx.strokeStyle='rgba(52,40,28,0.97)';ctx.lineWidth=3*s;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.quadraticCurveTo(px+lean*3*s,py-9*s,t1x,t1y);ctx.quadraticCurveTo(t2x,t2y-4*s,topx,topy);ctx.stroke();
+    ctx.lineWidth=1.5*s;
+    const brs=[[t1x,t1y,-1,18],[t2x,t2y,1,20],[topx,topy,-1,13]];
+    for(const b of brs){ctx.beginPath();ctx.moveTo(b[0],b[1]);ctx.lineTo(b[0]+b[2]*b[3]*s,b[1]-3*s);ctx.stroke();}
+    const pads=[[t1x-16*s,t1y-4*s,16,6],[t2x+18*s,t2y-2*s,18,6.5],[topx-12*s,topy-3*s,14,5.5],[t1x+12*s,t1y-8*s,12,5]];
+    for(const p of pads){ctx.fillStyle='rgba(44,76,52,0.98)';padShape(p[0],p[1],p[2]*s,p[3]*s);ctx.fillStyle='rgba(168,190,110,'+(0.22+sun*0.2)+')';padShape(p[0]+p[2]*s*0.5,p[1]-p[3]*s*0.5,p[2]*s*0.55,p[3]*s*0.4);}
+  }
+
+  let t=0;
+  function draw(){
+    t+=0.016;
+    const mist=swellEl.value/100, sun=moonEl.value/100;
+
+    const sky=ctx.createLinearGradient(0,0,0,SKYH);
+    sky.addColorStop(0,'#6ea8de');sky.addColorStop(0.55,'#a8cbe4');sky.addColorStop(1,'#dceae8');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+
+    const sx=W*0.73, sy=SKYH*0.30;
+    const glow=ctx.createRadialGradient(sx,sy,0,sx,sy,200);
+    glow.addColorStop(0,'rgba(255,250,232,'+(0.85*sun)+')');glow.addColorStop(0.14,'rgba(255,246,214,'+(0.5*sun)+')');glow.addColorStop(0.5,'rgba(255,244,210,'+(0.16*sun)+')');glow.addColorStop(1,'rgba(255,244,210,0)');
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(sx,sy,200,0,6.28);ctx.fill();
+    ctx.fillStyle='rgba(255,252,240,'+(0.5+0.5*sun)+')';ctx.beginPath();ctx.arc(sx,sy,26,0,6.28);ctx.fill();
+
+    for(const c of clouds){
+      c.x+=c.sp*(0.5+mist);if(c.x>1.25)c.x=-0.25;
+      drawCloud(c.x*W,c.y*SKYH,c.s,0.5+sun*0.3,c.soft);
+    }
+
+    for(const b of birds){
+      b.phase+=b.fsp;b.xf+=b.vx;
+      if(b.wrap){if(b.xf>1.12)b.xf=-0.12;if(b.xf<-0.12)b.xf=1.12;}
+      drawBird(b);
+    }
+    for(let i=birds.length-1;i>=0;i--){if(!birds[i].wrap&&(birds[i].xf<-0.15||birds[i].xf>1.15))birds.splice(i,1);}
+
+    ctx.fillStyle=rgba(distMt.col,0.92);
+    ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(distMt.pts[0][0],distMt.pts[0][1]);
+    for(const p of distMt.pts)ctx.lineTo(p[0],p[1]);ctx.lineTo(W,H);ctx.closePath();ctx.fill();
+
+    for(let L=0;L<N;L++){
+      const rk=ridges[L];
+      ctx.fillStyle=rgb(rk.col);
+      ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(rk.pts[0][0],rk.pts[0][1]);
+      for(const p of rk.pts)ctx.lineTo(p[0],p[1]);ctx.lineTo(W,H);ctx.closePath();ctx.fill();
+      const th=lerp(22,8,rk.f)*(0.55+mist*0.9), fy=rk.baseY-lerp(0,6,rk.f), a=mist*lerp(0.32,0.1,rk.f);
+      if(a>0.008){
+        ctx.fillStyle=rgba([242,246,247],a);
+        ctx.beginPath();
+        for(let x=0;x<=W;x+=16)ctx.lineTo(x, fy+Math.sin(x*0.009+t*rk.fsp+rk.fph)*4-th/2);
+        for(let x=W;x>=0;x-=16)ctx.lineTo(x, fy+Math.sin(x*0.011+t*rk.fsp+rk.fph+1)*4+th/2);
+        ctx.closePath();ctx.fill();
+      }
+      if(L===N-3){
+        ctx.strokeStyle='rgba(210,226,238,0.7)';ctx.lineWidth=1.8;ctx.lineCap='round';
+        ctx.beginPath();
+        for(let i=0;i<river.pts.length;i++){const p=river.pts[i], sh=0.55+0.45*Math.sin(t*1.1+i*0.5);ctx.globalAlpha=sh;if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);}
+        ctx.stroke();ctx.globalAlpha=1;
+      }
+    }
+
+    const o=outcrop, path=new Path2D();
+    path.moveTo(0,H);path.lineTo(o.pts[0][0],o.pts[0][1]);
+    for(const p of o.pts)path.lineTo(p[0],p[1]);
+    path.lineTo(W,H);path.closePath();
+    ctx.save();ctx.clip(path);
+    const og=ctx.createLinearGradient(0,o.peakY,0,H);
+    og.addColorStop(0,'#4a4e58');og.addColorStop(1,'#1c1f27');
+    ctx.fillStyle=og;ctx.fillRect(0,o.peakY-4,W,H-o.peakY+8);
+    const lg=ctx.createLinearGradient(0,0,W,0);
+    lg.addColorStop(0.5,'rgba(214,204,180,0)');lg.addColorStop(1,'rgba(214,204,180,'+(0.14*sun)+')');
+    ctx.fillStyle=lg;ctx.fillRect(0,o.peakY-4,W,H);
+    ctx.strokeStyle='rgba(0,0,0,0.28)';ctx.lineWidth=2;
+    for(let k=0;k<4;k++){const yy=lerp(o.peakY+18,H-6,k/4);ctx.beginPath();ctx.moveTo(0,yy-4);ctx.lineTo(W,yy+6);ctx.stroke();}
+    ctx.fillStyle='rgba(0,0,0,0.22)';
+    for(const sp of o.speck)ctx.fillRect(sp[0]*W,lerp(o.peakY,H,sp[1]),1.8,1.8);
+    ctx.restore();
+    ctx.strokeStyle='rgba(220,212,190,'+(0.18+sun*0.3)+')';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(o.pts[0][0],o.pts[0][1]);for(const p of o.pts)ctx.lineTo(p[0],p[1]);ctx.stroke();
+    drawPine(o.peakX+10,o.peakY+2,0.85,-1,sun);
+
+    requestAnimationFrame(draw);
+  }
+
+  function birdBurst(cx,cy){
+    const r=Math.random();
+    let count = r<0.6? Math.floor(rnd(2,5)) : (r<0.9? Math.floor(rnd(5,10)) : Math.floor(rnd(16,30)));
+    const dir = cx<W*0.5?1:-1, vy=rnd(-0.0004,0.0006);
+    for(let i=0;i<count;i++){
+      setTimeout(()=>{
+        birds.push({xf:(cx/W)+rnd(-0.05,0.05), yf:Math.min(0.46,Math.max(0.08,(cy/SKYH)+rnd(-0.06,0.06))), vx:dir*rnd(0.0028,0.0045), vyf:vy, phase:rnd(0,6.28), fsp:rnd(0.22,0.34), size:rnd(6,10), alpha:rnd(0.5,0.75), wrap:false});
+      }, i*rnd(60,150));
+    }
+    if(audio.on)audio.shower(Math.min(count,8));
+    if(hint)hint.style.opacity='0';
+  }
+  canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect();birdBurst(e.clientX-r.left,e.clientY-r.top);});
+  window.addEventListener('resize',resize);
+
+  const audio={ctx:null,on:false,master:null,scale:[],droneVoices:[],droneGains:[],chords:[],chordIdx:0,startT:0};
+  function noiseBuf(ac,sec,brown){
+    const len=Math.floor(ac.sampleRate*sec),b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);let last=0;
+    for(let i=0;i<len;i++){const w=Math.random()*2-1;if(brown){last=(last+0.02*w)/1.02;d[i]=last*3.2;}else d[i]=w;}
+    return b;
+  }
+  function buildReverb(ac,sec){
+    const len=Math.floor(ac.sampleRate*sec),buf=ac.createBuffer(2,len,ac.sampleRate);
+    for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.4);}
+    const c=ac.createConvolver();c.buffer=buf;return c;
+  }
+  function inten(){const e=audio.ctx.currentTime-audio.startT;let v=0.46+0.4*Math.sin(e*0.043)+0.15*Math.sin(e*0.127+1.3);return Math.max(0,Math.min(1,v));}
+  function initAudio(){
+    const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();audio.ctx=ac;audio.startT=ac.currentTime;
+    const master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
+    const reverb=buildReverb(ac,5.5);const wet=ac.createGain();wet.gain.value=0.85;reverb.connect(wet);wet.connect(master);
+    const dry=ac.createGain();dry.gain.value=0.34;dry.connect(master);
+    audio.master=master;audio.reverb=reverb;audio.dry=dry;
+    const wind=ac.createBufferSource();wind.buffer=noiseBuf(ac,4,true);wind.loop=true;
+    const wlp=ac.createBiquadFilter();wlp.type='lowpass';wlp.frequency.value=600;
+    const wg=ac.createGain();wg.gain.value=0.06;const wlfo=ac.createOscillator();wlfo.frequency.value=0.09;const wlfoG=ac.createGain();wlfoG.gain.value=0.045;wlfo.connect(wlfoG);wlfoG.connect(wg.gain);
+    wind.connect(wlp);wlp.connect(wg);wg.connect(dry);wg.connect(reverb);wind.start();wlfo.start();
+    audio.chords=[[65.41,98.0,130.81],[55.0,82.41,110.0],[73.42,110.0,146.83],[49.0,73.42,98.0]];
+    const base=130.81, degs=[0,2,4,5,7,9,11], sc=[];
+    for(let oct=0;oct<3;oct++) for(const d of degs) sc.push(base*Math.pow(2,(oct*12+d)/12));
+    audio.scale=sc;
+    audio.chords[0].forEach((f,role)=>{
+      const o=ac.createOscillator();o.type='sine';o.frequency.value=f;
+      const o2=ac.createOscillator();o2.type='sine';o2.frequency.value=f*1.004;
+      const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=360;
+      const gn=ac.createGain();gn.gain.value=0;
+      const lfo=ac.createOscillator();lfo.frequency.value=0.025+role*0.015;const lg=ac.createGain();lg.gain.value=0.02;lfo.connect(lg);lg.connect(gn.gain);
+      o.connect(lp);o2.connect(lp);lp.connect(gn);gn.connect(reverb);gn.connect(dry);
+      o.start();o2.start();lfo.start();gn.gain.setTargetAtTime(0.048,ac.currentTime,5);
+      audio.droneVoices.push({o,o2,role});audio.droneGains.push(gn);
+    });
+    audio.playing=true;scheduleVoice();scheduleLead();scheduleBirdsong();scheduleChord();
+  }
+  function voice(freq,dur,gs,bright){
+    const ac=audio.ctx;if(!ac)return;const now=ac.currentTime;
+    const o=ac.createOscillator();o.type=Math.random()<0.5?'sine':'triangle';o.frequency.value=freq;
+    const o2=ac.createOscillator();o2.type='sine';o2.frequency.value=freq*2.001;const o2g=ac.createGain();o2g.gain.value=0.1;
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=bright||1300;lp.Q.value=0.6;
+    const gn=ac.createGain();gn.gain.value=0;const pan=ac.createStereoPanner?ac.createStereoPanner():null;
+    o.connect(lp);o2.connect(o2g);o2g.connect(lp);
+    if(pan){pan.pan.value=rnd(-0.7,0.7);lp.connect(gn);gn.connect(pan);pan.connect(audio.reverb);pan.connect(audio.dry);}else{lp.connect(gn);gn.connect(audio.reverb);gn.connect(audio.dry);}
+    const peak=0.15*gs,atk=1.2+Math.random()*1.4;
+    gn.gain.setValueAtTime(0,now);gn.gain.linearRampToValueAtTime(peak,now+atk);gn.gain.setTargetAtTime(0,now+atk,dur*0.5);
+    o.start(now);o2.start(now);o.stop(now+atk+dur+3);o2.stop(now+atk+dur+3);
+  }
+  function scheduleVoice(){
+    if(!audio.playing)return;const k=inten(),s=audio.scale;
+    const idx=Math.floor(Math.pow(Math.random(),1.4)*s.length*0.72);
+    voice(s[idx],3+Math.random()*4,0.5+k*0.55);
+    if(Math.random()<0.2+k*0.4) setTimeout(()=>{if(audio.playing)voice(s[Math.min(s.length-1,idx+2+Math.floor(Math.random()*3))],3+Math.random()*3,0.4+k*0.4);},500+Math.random()*1200);
+    audio.droneGains.forEach(g=>g.gain.setTargetAtTime(0.035+k*0.045,audio.ctx.currentTime,4));
+    audio.timer=setTimeout(scheduleVoice, lerp(5000,2100,k)+Math.random()*1600);
+  }
+  function scheduleLead(){
+    if(!audio.playing)return;const k=inten(),s=audio.scale;
+    if(k>0.52&&Math.random()<0.55){const idx=Math.floor(lerp(s.length*0.62,s.length-1,Math.random()));voice(s[idx],3.5+Math.random()*3,0.3+k*0.3,2200);}
+    audio.leadTimer=setTimeout(scheduleLead,4000+Math.random()*6000);
+  }
+  function scheduleChord(){
+    if(!audio.playing)return;audio.chordIdx=(audio.chordIdx+1)%audio.chords.length;
+    const ch=audio.chords[audio.chordIdx],now=audio.ctx.currentTime;
+    audio.droneVoices.forEach(v=>{const f=ch[v.role];v.o.frequency.setTargetAtTime(f,now,3.5);v.o2.frequency.setTargetAtTime(f*1.004,now,3.5);});
+    audio.chordTimer=setTimeout(scheduleChord,16000+Math.random()*9000);
+  }
+  function chirp(freq,at,len,glide){
+    const ac=audio.ctx;const now=ac.currentTime+at;
+    const o=ac.createOscillator();o.type='sine';
+    o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(Math.max(240,freq*glide),now+len);
+    const vib=ac.createOscillator();vib.type='sine';vib.frequency.value=rnd(18,28);const vibG=ac.createGain();vibG.gain.value=freq*0.02;vib.connect(vibG);vibG.connect(o.frequency);
+    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=4;
+    const g=ac.createGain();g.gain.value=0;const pan=ac.createStereoPanner?ac.createStereoPanner():null;
+    o.connect(bp);bp.connect(g);
+    const wet=ac.createGain();wet.gain.value=0.55;const dryg=ac.createGain();dryg.gain.value=0.28;
+    if(pan){pan.pan.value=rnd(-0.7,0.7);g.connect(pan);pan.connect(wet);pan.connect(dryg);}else{g.connect(wet);g.connect(dryg);}
+    wet.connect(audio.reverb);dryg.connect(audio.dry);
+    const pk=rnd(0.045,0.08);
+    g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(pk,now+len*0.15);g.gain.setTargetAtTime(0,now+len*0.35,len*0.4);
+    o.start(now);vib.start(now);o.stop(now+len+0.3);vib.stop(now+len+0.3);
+  }
+  function birdsong(){
+    const base=rnd(1900,3000), n=2+Math.floor(rnd(0,4));let at=0;
+    for(let i=0;i<n;i++){chirp(base*(1+rnd(-0.08,0.14)+i*0.015*(Math.random()<0.5?-1:1)), at, rnd(0.08,0.16), Math.random()<0.5?rnd(0.82,0.95):rnd(1.05,1.3));at+=rnd(0.09,0.2);}
+  }
+  function scheduleBirdsong(){if(!audio.playing)return;if(Math.random()<0.85)birdsong();audio.birdTimer=setTimeout(scheduleBirdsong,4500+Math.random()*6500);}
+  audio.chime=function(){if(!audio.ctx)return;chirp(rnd(2200,3200),0,0.12,1.18);};
+  audio.shower=function(n){if(!audio.ctx)return;for(let i=0;i<n;i++)chirp(rnd(2000,3100),i*rnd(0.05,0.13),rnd(0.07,0.13),Math.random()<0.5?0.85:1.2);};
+  volEl.addEventListener('input',()=>{if(audio.master&&audio.on)audio.master.gain.setTargetAtTime((volEl.value/100)*0.5,audio.ctx.currentTime,0.4);});
+  soundBtn.addEventListener('click',()=>{
+    if(!audio.ctx)initAudio();if(audio.ctx.state==='suspended')audio.ctx.resume();audio.on=!audio.on;
+    if(audio.on){audio.playing=true;if(!audio.timer)scheduleVoice();if(!audio.leadTimer)scheduleLead();if(!audio.birdTimer)scheduleBirdsong();if(!audio.chordTimer)scheduleChord();audio.master.gain.setTargetAtTime((volEl.value/100)*0.5,audio.ctx.currentTime,1.4);soundLabel.textContent='sound on';}
+    else{audio.master.gain.setTargetAtTime(0,audio.ctx.currentTime,0.9);soundLabel.textContent='play sound';}
+  });
+
+  resize();
+  requestAnimationFrame(draw);
+})();
+</script>
